@@ -1692,6 +1692,11 @@ function renderWeeklyDailyReview() {
     </div>
     ${weeks.length ? weeks.map(dailyWeekHtml).join("") : '<div class="empty">Refresh weekly review summaries to build the plan from Step 5.</div>'}
   `;
+  const refreshButton = document.getElementById("refreshWeeklyReviewSummaries");
+  const suggestButton = document.getElementById("reviewSuggest");
+  if (refreshButton && suggestButton) {
+    refreshButton.className = suggestButton.className;
+  }
   bindClick("refreshWeeklyReviewSummaries", refreshWeeklyReviewSummaries);
   bindWeeklyReviewEvents();
 }
