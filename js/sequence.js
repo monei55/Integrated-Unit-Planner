@@ -2638,7 +2638,7 @@ function bindWeeklySequenceEvents() {
         const week = weeks.find(w => w.id === weekId);
         if (!week) return;
         const lessons = week.lessons.filter(l => (l.subject || "Integrated") === subject);
-        const lines = e.target.value.split(/\n/).map(v => v.replace(/^\s*(?:\d+[.)]|[•-])\s*/, "").trim());
+        const lines = e.target.value.split(/\n/).map(v => v.replace(/^\s*(?:\d+[.)]|[•-])\s*/, "").trim()).filter(Boolean);
         if (lines.filter(Boolean).length !== lessons.length) {
           window.alert(`Enter exactly ${lessons.length} non-empty teaching points, one per lesson.`);
           return;
@@ -3040,7 +3040,7 @@ function suggestWeeklySequence() {
     ["purpose", "activity", "evidence", "integration"].some(field =>
       String(lesson[field] || "").trim())));
   if (existingFilled && !window.confirm(
-    "Regenerate the teaching sequence with new content-focused suggestions? This replaces existing lesson intentions, activities and formative checks, including teacher edits. Cancel leaves your plan unchanged. Back up your unit first."
+    "Regenerate from your current teaching priorities (priority-first v3)? This replaces existing lesson intentions, activities and formative checks, including teacher edits. Cancel leaves your plan unchanged. Back up your unit first."
   )) return;
   const refreshFilled = true;
   weeks =
@@ -3195,7 +3195,7 @@ function suggestWeeklySequence() {
     );
 
 
-  if (output) output.innerHTML = `<strong>Weekly suggestions refreshed.</strong>
+  if (output) output.innerHTML = `<strong>Weekly suggestions refreshed — priority-first v3.</strong>
     <p>One concise teaching point per allocated lesson. Use “Edit weekly lessons” to customise.</p>`;
 
 
@@ -3206,124 +3206,48 @@ function suggestWeeklySequence() {
 
 // Content-first lesson suggestions: the lesson index selects a distinct
 // curriculum focus; instructional phase is metadata, not the activity text.
+// Teacher priorities are authoritative; never fall back to a generic subject bank.
 function contextualFocusBank(subject, rows) {
+  const clean = x => String(x || "").replace(/^\s*(?:[•-]|\d+[.)])\s*/, "").trim();
+  const same = x => String(x || "").trim().toLowerCase() === subject.trim().toLowerCase();
   const seq = unitPlan.sequence || {};
-  const assessments = getUnitYears().map(y => unitPlan.assessments?.byYear?.[y]).filter(Boolean);
-  const task = assessments.map(a => [a.purpose, a.context, a.taskEvidence].filter(Boolean).join(" ")).join(" ");
-  const priorities = (seq.teachingPriorities || []).filter(p => p.subject === subject).map(p => p.focus);
-  const subjectLines = value => {
-    let current = "";
-    return normaliseText(value).split(/\n/).flatMap(line => {
-      line = line.replace(/^\s*[•-]\s*/, "").trim();
+  // Read visible edited priorities as well as saved state, including unblurred edits.
+  const editor = Array.from(document.querySelectorAll(".grouped-priority-text")).find(e => same(e.dataset.subject));
+  const priorities = unique((editor ? editor.value.split(/\n/) : (seq.teachingPriorities || []).filter(p => same(p.subject)).map(p => p.focus)).map(clean));
+  if (priorities.length) return priorities;
+  const targets = [];
+  for (const value of [seq.do, seq.know, seq.understand]) {
+    let active = false;
+    for (const raw of normaliseText(value).split(/\n/)) {
+      const line = clean(raw);
       const heading = line.match(/^([^:]+):\s*(.*)$/);
-      if (heading && ["HASS", "English", "Science", "Mathematics", "Assessment preparation", ...getConfiguredLessonAllocations().map(a => a.subject)].some(x => x.toLowerCase() === heading[1].toLowerCase())) {
-        current = heading[1]; line = heading[2];
-      }
-      return current.toLowerCase() === subject.toLowerCase() && line && !/^explicitly teach students to:?$/i.test(line) ? [line] : [];
-    });
-  };
-  const clean = x => String(x || "").replace(/^\s*[•-]\s*/, "").trim();
-  const content = unique([...priorities, ...subjectLines(seq.know), ...subjectLines(seq.understand), ...subjectLines(seq.do)].map(clean));
-  const standardItems = rows.map(r => ({text: clean(r.text), grade: r.grade})).filter(r => r.text);
-  const history = /colonis|coloniz|federation|migration|historical|british colon/i.test(standardItems.map(r=>r.text).join(" "));
-  const narrative = /narrative|short stor|historical fiction/i.test(task + " " + content.join(" "));
-  const bank = [];
-  const add = (focus, check) => bank.push([focus, check]);
-  if (/english/i.test(subject) && narrative) {
-    [
-      ["Read and deconstruct model narratives for purpose, audience and structure.", "Identify narrative stages and explain their effect."],
-      ["Develop precise vocabulary and descriptive settings using sensory details.", "Write a setting description with precise details."],
-      ["Explore literary devices in model texts, including simile, metaphor and personification.", "Explain and apply a literary device."],
-      ["Develop characterisation, viewpoint and dialogue.", "Write a scene revealing character through action or dialogue."],
-      ["Plan engaging openings, escalating complications and resolutions.", "Construct a coherent plot plan."],
-      ["Develop cohesion, paragraphing and varied sentence structures.", "Revise a paragraph for cohesion and clarity."],
-      ["Jointly construct and refine a narrative using the taught techniques.", "Check the practice narrative against success criteria."],
-      ["Independently plan and draft the required narrative.", "Collect an independent draft."],
-      ["Independently edit, proofread and publish the narrative.", "Collect the final narrative against the assessment criteria."]
-    ].forEach(x => add(...x));
-    if (/historical|history/i.test(task + content.join(" "))) bank.splice(4,0,["Integrate accurate historical details into imaginative storytelling.","Check that factual details and fictional elements are distinguishable."]);
+      if (heading) { active = same(heading[1]); if (active && heading[2] && !/^explicitly teach students to$/i.test(heading[2])) targets.push(heading[2]); }
+      else if (active && line) targets.push(line);
+    }
   }
-  if (history && /hass|history|humanities/i.test(subject)) {
-    const ordered = standardItems.slice().sort((a,b) => String(a.grade).localeCompare(String(b.grade),undefined,{numeric:true}));
-    add("Examine historical sources and sequence significant events.", "Construct a timeline supported by source evidence.");
-    ordered.forEach(r => add(`${r.grade ? r.grade + ": " : ""}${r.text}`, "Collect a source-based description or explanation addressing this curriculum requirement."));
-  }
-  const extra = content.filter(x => !history || !/features of places|natural, managed|care for places|photographs and maps/i.test(x));
-  const additions = extra.map(x => [x, "Collect a brief response demonstrating this specific learning."]);
-  if (bank.length) bank.splice(Math.max(1, bank.length - (narrative && /english/i.test(subject) ? 2 : 0)),0,...additions);
-  else bank.push(...additions, ...standardItems.map(r => [r.text, "Collect evidence addressing the selected curriculum requirement."]));
-  return bank.length ? bank : contentFocusBank(subject, rows);
-}
-
-function contentFocusBank(subject, rows) {
-  const text = rows.map(row => String(row.text || "")).join(" ").toLowerCase();
-  const english = /english/i.test(subject);
-  const hass = /hass|humanities|geograph|history/i.test(subject);
-  const bank = [];
-  const add = (condition, ...items) => { if (condition) bank.push(...items); };
-  if (english) {
-    add(/read|view|comprehen|text|image|print/, 
-      ["Identify information conveyed by illustrations and print.", "Locate details in a familiar text to answer literal questions."],
-      ["Explain how words and illustrations work together to convey meaning.", "Match a written detail to supporting visual evidence."]);
-    add(/vocab|language|word|describ/, 
-      ["Explore precise words used to describe the unit topic.", "Sort and explain topic vocabulary using examples."],
-      ["Choose vocabulary to describe a specific example from the text.", "Explain why a chosen word fits its context."]);
-    add(/sequence|event|recount|narrativ|story/,
-      ["Identify key events and their order in a familiar text.", "Sequence events using evidence from the text."],
-      ["Retell key events using temporal connectives.", "Check that the retell follows the text's sequence."]);
-    add(/sentenc|writ|creat|construct|communicat|present/,
-      ["Compose a clear sentence using details from the unit text.", "Check the sentence communicates one complete idea."],
-      ["Combine sentences to develop a short, coherent response.", "Revise word choice and sentence clarity."],
-      ["Create a response for the assessed purpose and audience.", "Check content and conventions against the success criteria."]);
-  } else if (hass) {
-    add(/place|natural|managed|constructed|feature|environment/,
-      ["Identify features of familiar places using photographs.", "Name and describe visible place features."],
-      ["Distinguish natural, managed and constructed features.", "Classify examples and explain the classification."],
-      ["Compare features of two places using photographs or maps.", "Record a meaningful similarity and difference."],
-      ["Explain why a familiar place matters to people.", "Support an explanation with a specific example."]);
-    add(/question|observ|collect|record|data|source|map/,
-      ["Develop a question about a familiar place or source.", "Identify what information would answer it."],
-      ["Gather observations from photographs, maps or other sources.", "Record findings using labels, drawings or a simple table."],
-      ["Organise collected information into meaningful categories.", "Check that the categories match the evidence."]);
-    add(/care|protect|propos|conclusion|action/,
-      ["Identify ways people care for places.", "Match an action to the feature it protects."],
-      ["Suggest a practical action to care for a familiar place.", "Explain why that action is appropriate."]);
-    add(/past|present|change|continuity|history/,
-      ["Identify features of a place in the past and present.", "Use sources to notice changes."],
-      ["Describe one change and one feature that stayed the same.", "Use evidence from the sources."]);
-  }
-  if (!bank.length) {
-    const safe = rows.map(row => String(row.text || "").trim())
-      .filter(x => x && x.length < 145 && !/achievement standard aspect|students identify the knowledge/i.test(x));
-    safe.slice(0, 5).forEach(x => bank.push([x.replace(/[.]+$/, "") + ".", "Use a relevant example to demonstrate this learning."]));
-  }
-  return bank;
+  return unique([...targets, ...rows.map(r => clean(r.text))]);
 }
 
 function suggestLessonContent(lesson, weekPhase, phasePriorities, subjectRows,
   lessonIndex = 0, subjectLessonCount = 1, weekNumber = 1, totalWeeks = 10) {
   const subject = lesson.subject || "Integrated";
-  const rows = subjectRows[subject] || [];
+  const rows = Object.entries(subjectRows).filter(([key]) => key.trim().toLowerCase() === subject.trim().toLowerCase()).flatMap(([,value]) => value);
   const bank = contextualFocusBank(subject, rows);
   const slot = (weekNumber - 1) * subjectLessonCount + lessonIndex;
-  // Move through the content bank over the unit; avoid repeating one target
-  // across five lessons merely to cycle through gradual-release phases.
-  const item = bank.length ? bank[Math.min(bank.length - 1, Math.floor(slot / Math.max(1, totalWeeks * subjectLessonCount) * bank.length))] : null;
-  const focus = item ? item[0] : "Specify a content focus from the selected curriculum and assessment.";
-  const task = item ? item[1] : "Add the precise knowledge, text or skill students will learn.";
-  const phase = weekPhase || "Explicit teaching";
-  const evidence = /identify|locate|distinguish|classify|sequence/i.test(focus)
-    ? "• Check accuracy using a short identification, sorting or sequencing task."
-    : /explain|compare|why/i.test(focus)
-      ? "• Listen for an accurate explanation supported by an example."
-      : "• Check one brief response against the intended content focus.";
-  return {...lesson,
-    phase,
-    purpose: lesson.purpose || focus,
-    activity: lesson.activity || "• " + focus + "\n• " + task,
-    evidence: lesson.evidence || "• " + task,
-    integration: lesson.integration || suggestedIntegrationConnection(subject, subjectRows)
-  };
+  const total = Math.max(1, totalWeeks * subjectLessonCount);
+  const index = Math.min(bank.length - 1, Math.floor(slot * bank.length / total));
+  const end = Math.min(bank.length, Math.max(index + 1, Math.floor((slot + 1) * bank.length / total)));
+  const focus = bank.length ? bank.slice(index, end).join("; ") : "Add a teaching priority or select curriculum for " + subject + ".";
+  const start = bank.length ? Math.ceil(index * total / bank.length) : 0;
+  const span = bank.length ? Math.max(1, Math.ceil((index + 1) * total / bank.length) - start) : 1;
+  const stages = ["Explicit teaching", "Modelled instruction", "Guided practice", "Independent application"];
+  const phase = span > 1 ? stages[Math.min(3, Math.floor((slot-start)*4/span))] : weekPhase || stages[0];
+  const task = {"Explicit teaching":"Introduce and explain", "Modelled instruction":"Model with a worked example", "Guided practice":"Practise with feedback", "Independent application":"Apply independently"}[phase] || "Practise";
+  const assessments = getUnitYears().map(y => unitPlan.assessments?.byYear?.[y]).filter(Boolean);
+  const assessment = unique(assessments.map(a => String(a.taskEvidence || a.purpose || "").trim())).join("; ");
+  const evidence = "Check a student response demonstrating: " + focus;
+  return {...lesson, phase, purpose: focus, activity: "• " + focus + "\n• " + task + " using relevant unit content.", evidence,
+    integration: suggestedIntegrationConnection(subject, subjectRows) + (assessment ? " Assessment connection: " + assessment : "")};
 }
 
 function conciseLearningFocus(value) {
