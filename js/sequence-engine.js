@@ -1,51 +1,57 @@
-import {narrative, generalNarrative, genres, history} from './learning-progressions.js';
-const unique = a => [...new Set(a.filter(Boolean))];
-const clean = s => String(s || '').replace(/^\s*[•-]\s*/, '').trim();
-const text = x => typeof x === 'string' ? x : Array.isArray(x) ? x.map(text).join(' ') : x && typeof x === 'object' ? Object.values(x).map(text).join(' ') : '';
-const skill = /source|evidence|findings|information|questions|perspectives/i;
-const narrativeMap = [ [/purpose|audience|literary texts|text structures/i,[0,1,13,14,18,23,24]], [/vocab|language features|literary devices/i,[4,8,9,10,11,22,25]], [/sentence|tense|grammar|cohes|paragraph/i,[12,19,20,21,26]], [/spell|phonic|morphem/i,[26]], [/create written|write|written.*texts/i,[13,23,24,25,26]], [/read|view|comprehend|interpret/i,[0,1,2]], [/spoken|listen|interact/i,[12,23]] ];
-function item(a,b,c,codes=[],integration=''){return {purpose:a,activity:b,evidence:c,standardCodes:unique(codes),integration,phase:'Guided practice'};}
-export function generateSequence({weeks,rows,plan}) {
- const assessments=Object.values(plan.assessments?.byYear||{});
- const task=text(assessments.map(a=>[a.title,a.purpose,a.context,a.taskEvidence,a.components,a.draftTask]));
- const context=text([plan.setup?.title,plan.setup?.context,plan.integration?.bigIdea,plan.integration?.authenticContext,plan.sequence?.know,plan.sequence?.understand,plan.sequence?.do,plan.sequence?.teachingPriorities]);
- const subjects=unique(weeks.flatMap(w=>w.lessons.map(l=>l.subject))); const queues={}; const gaps=[];
- const historical=rows.some(r=>/HASS|History/i.test(r.subject)&&history.some(h=>h[0].test(r.text||''))) || /historical fiction|historical event/i.test(task+' '+context);
- for(const subject of subjects){
-  const rs=rows.filter(r=>r.subject===subject), count=weeks.flatMap(w=>w.lessons).filter(l=>l.subject===subject).length;
-  const english=/^English$/i.test(subject), hass=/HASS|History/i.test(subject);
-  const story=english&&/narrativ|short stor|historical fiction|story writing/i.test(task+' '+context);
-  const genre=story?(historical?narrative:generalNarrative):english&&/persuasive/i.test(task+' '+context)?genres.persuasive:english&&/informative/i.test(task+' '+context)?genres.informative:null;
-  const integration=subjects.length>1&&historical&&story?'Use historical sources and period vocabulary to support authentic narrative details.':'';
-  let bank=[], final=[];
-  if(genre){
-   bank=genre.map(([a,b,c],i)=>item(a,b,c,story?rs.filter(r=>narrativeMap.some(([re,indices])=>indices.includes(i)&&re.test(r.text||''))).map(r=>r.code):[],integration));
-   if(story){
-    bank.splice(12,0,item('Rehearse a scene orally','In pairs, orally retell a scene from a character’s viewpoint; listen and ask a clarifying question before revising the retell.','Observe a coherent oral retell and response to a partner.',rs.filter(r=>/spoken|listen|interact/i.test(r.text)).map(r=>r.code),integration));
-    final=['Select details and plan the story','Draft an engaging opening','Develop setting and characters','Introduce the complication','Build tension','Draft the climax','Resolve the conflict','Revise structure and language','Proofread the story','Finalise and publish'];
-   }
-  } else if(hass&&historical){
-   bank=history.flatMap(([re,a,b,c])=>{const matched=rs.filter(r=>re.test(r.text||''));return matched.length?[item(a,b,c,matched.map(r=>r.code),'Use the historical findings as background for English writing.')]:[]});
-   const inquiry=rs.filter(r=>skill.test(r.text||'')&&!history.some(h=>h[0].test(r.text||'')));
-   if(inquiry.length) bank.unshift(item('Investigate historical sources','Compare a primary and secondary source; record origin, purpose and viewpoint; develop an inquiry question and select relevant evidence.','Collect a source comparison and an answer supported by evidence.',inquiry.filter(r=>!/propose|actions|responses/i.test(r.text)).map(r=>r.code)));
-   // Preserve one content focus per lesson; source skills recur in historical investigations.
-   final=['Independently investigate and communicate historical findings'];
-  }
-  if(!bank.length){
-   const priorities=(plan.sequence?.teachingPriorities||[]).filter(p=>p.subject===subject).map(p=>clean(p.focus));
-   bank=priorities.map(a=>item(a,'Teacher review: specify a worked example and a manageable practice task.','Teacher review: specify observable evidence.'));
-  }
-  if(!bank.length) bank=[item('Teacher review required','No matching progression or teaching priority is available.','Specify a check aligned to the selected curriculum.')];
-  const reserve=final.length?Math.min(final.length,Math.max(0,count-Math.min(bank.length,count))):0;
-  const capacity=count-reserve;
-  // Keep prerequisites in order. If time is short, flag omitted content rather than merging demands.
-  const selected=bank.length>capacity?bank.filter((_,i)=>Math.floor(i*capacity/bank.length)!==Math.floor((i-1)*capacity/bank.length)).slice(0,capacity):bank;
-  const queue=selected.map((x,i)=>({...x,phase:i<2?'Explicit teaching':i>=selected.length-3?'Independent application':'Guided practice'}));
-  while(queue.length<capacity){const x=bank[Math.min(bank.length-1,queue.length-selected.length)];queue.push({...x,purpose:'Consolidate: '+x.purpose,activity:'Apply the skill to a different example: '+x.activity,phase:'Independent application'});}
-  for(let i=0;i<reserve;i++){const a=final[Math.floor(i*final.length/reserve)];queue.push({...item(a,'Complete this stage independently during allocated class time, following the agreed assessment conditions.','Retain the student’s own work against the relevant assessment criteria.',[],integration),phase:'Assessment'});}
-  queues[subject]=queue;
+import {narrative,generalNarrative,earlyNarrative,persuasive,informative,reading,language,oral,poetry,adaptEnglish,hassContent,inquiry,englishDetail,englishExpectations,hassDetail} from './learning-progressions.js';
+const text=x=>typeof x==='string'?x:Array.isArray(x)?x.map(text).join(' '):x&&typeof x==='object'?Object.values(x).map(text).join(' '):'';
+const uniq=a=>[...new Set(a.filter(Boolean))];
+const item=(purpose,activity,evidence,standardCodes=[])=>({purpose,activity,evidence,standardCodes,phase:'Explicit teaching',integration:''});
+const asItems=a=>a.map(x=>Array.isArray(x)?item(...x):item(x.purpose,x.activity,x.evidence,x.standardCodes));
+const links=[[/story|character|setting|plot|narrative|opening|problem|climax|ending/i,/characters|stories|literary texts|narrat|events/i],[/paragraph|structure|organis|sequence|connect|link/i,/structure|paragraph|organis|sequence|link/i],[/sentence|tense|punctuation|dialogue/i,/sentence|tense|punctuation|grammar/i],[/vocab|word choice|simile|metaphor|personification|imagery|literary|sound device/i,/vocab|literary devices|language features/i],[/spell|meaningful parts|decode/i,/spell|phonic|morphem|unfamiliar words/i],[/read|infer|summari|text purpose|explicit information|visualise/i,/read|view|comprehend|meaning/i],[/oral|spoken|listen|voice|presentation|rehearse/i,/spoken|listen|interact|voice/i],[/draft|write|construct|compose/i,/create written|write|written.*texts/i]];
+function mapEnglish(x,rs){return {...x,standardCodes:uniq(rs.filter(r=>links.some(([a,b])=>a.test(x.purpose)&&b.test(r.text))).map(r=>r.code))};}
+function spread(bank,n){if(n>=bank.length)return bank.slice(); if(n<=0)return []; if(n===1)return [bank[0]];return Array.from({length:n},(_,i)=>bank[Math.round(i*(bank.length-1)/(n-1))]);}
+function assessmentSteps(genre){const a={narrative:['Plan the story','Draft the opening','Develop the complication','Develop the climax and resolution','Revise and proofread','Finalise the story'],persuasive:['Plan the position and reasons','Draft the argument','Revise and finalise the argument'],informative:['Organise research notes','Draft the information text','Revise and finalise the text'],oral:['Prepare speaking notes','Deliver the presentation'],poetry:['Compose the poem','Revise and present the poem'],reading:['Complete the independent reading response']};return a[genre]||[];}
+export function generateSequence({weeks,rows,plan}){
+ const assessments=Object.values(plan.assessments?.byYear||{}); const task=text(assessments.map(a=>[a.title,a.taskEvidence,a.components?.map(c=>c.questionText),a.draftTask?.map?.(c=>c.question)]));
+ const context=text([plan.setup?.title,plan.setup?.context,plan.integration?.authenticContext,plan.sequence?.know,plan.sequence?.understand,plan.sequence?.do,plan.sequence?.teachingPriorities]);
+ const years=plan.setup?.yearLevels||uniq(rows.map(r=>r.grade));const early=years.length>0&&years.every(y=>/Foundation|Prep|Year [12]$/i.test(y));
+ const subjects=uniq(weeks.flatMap(w=>w.lessons.map(l=>l.subject)));const queues={};const gaps=[];
+ const hist= /historical fiction/i.test(task+' '+context)||rows.some(r=>/^AS-HASS-Y[456]-(01|02)$/.test(r.code)&&/colon|Federation|migration|1788/.test(r.text));
+ for(const subject of subjects){const rs=rows.filter(r=>r.subject===subject);const count=weeks.flatMap(w=>w.lessons).filter(l=>l.subject===subject).length;let bank=[],final=[],genre='';
+ if(subject==='English'){
+ const detect=s=>/historical fiction|short stor|narrativ|retell|story writing/i.test(s)?'narrative':/persuas|argument|express an opinion/i.test(s)?'persuasive':/informative|information report|explanation text/i.test(s)?'informative':/poem|poetry/i.test(s)?'poetry':/oral presentation|speech/i.test(s)?'oral':'';
+ genre=detect(task)||detect(context)||'reading';
+ const base={narrative:early?earlyNarrative:hist?narrative:generalNarrative,persuasive,informative,reading,oral,poetry}[genre];
+ bank=asItems(base);
+ const needs=rs.map(r=>r.text).join(' ');
+ if(/phonic|morphem|spell|fluently/i.test(needs))bank.splice(Math.min(5,bank.length),0,...asItems(language).filter(x=>/word|phrasing/i.test(x.purpose)));
+ if(/spoken|listen|interact/i.test(needs)&&genre!=='oral')bank.splice(Math.min(10,bank.length),0,...asItems(oral).slice(0,2));
+ if(genre!=='reading'&&/read, view|comprehend/i.test(needs))bank.splice(2,0,...asItems(reading).slice(0,2));
+ if(early){bank=bank.filter(x=>!/evaluate supporting evidence|address another viewpoint|paraphrase source|develop a reason paragraph|connect paragraphs|line breaks/i.test(x.purpose));}
+ bank=bank.map(x=>mapEnglish(adaptEnglish(x,years),rs));final=task.trim()?assessmentSteps(genre):[];
+ }else if(subject==='HASS'){
+ const content=hassContent.filter(x=>x.standardCodes.some(c=>rs.some(r=>r.code===c))).map(x=>({...item(x.purpose,x.activity,x.evidence,x.standardCodes)}));
+ const skills=inquiry.map(([re,a,b,c])=>item(a,b,c,rs.filter(r=>!hassContent.some(h=>h.standardCodes.includes(r.code))&&re.test(r.text)).map(r=>r.code))).filter(x=>x.standardCodes.length);
+ bank=[...skills.slice(0,1),...content,...skills.slice(1)];
+ // When time is limited, retain content lessons and embed one related inquiry practice per lesson.
+ if(content.length&&bank.length>count-1){bank=content.map((x,i)=>{const s=skills[i%Math.max(1,skills.length)];return s?{...x,activity:x.activity+' Inquiry focus: '+s.activity,evidence:x.evidence+' '+s.evidence,standardCodes:uniq([...x.standardCodes,...s.standardCodes])}:x;});}
+ final=task.trim()?['Independently communicate historical or geographical inquiry findings']:[];
  }
- const result=weeks.map(w=>({...w,lessons:w.lessons.map(l=>({...l,...queues[l.subject].shift()}))}));
- const covered=new Set(result.flatMap(w=>w.lessons.flatMap(l=>l.standardCodes||[])));for(const r of rows)if(!r.code||!covered.has(r.code))gaps.push(`${r.grade||''} ${r.subject}: ${r.text}`);
- return {weeks:result,gaps};
+ const reserve=final.length&&count>1?Math.min(final.length,Math.max(1,Math.floor(count*.2))):0;const capacity=count-reserve;
+ if(!bank.length){bank=[item('Teacher planning required','No suitable progression is available for this learning area or selection. Add a specific lesson focus.','Teacher to specify evidence.')];gaps.push(subject+': progression bank not yet available or no match.');}
+ let queue=spread(bank,capacity);if(bank.length>capacity)gaps.push(subject+': '+(bank.length-capacity)+' candidate teaching experiences not allocated; review available time.');
+ const practice=queue.filter(x=>!x.purpose.includes('Teacher planning'));let k=0;
+ while(queue.length<capacity){if(!practice.length){queue.push(item('Teacher planning required','Add the next specific teaching experience.','Specify evidence.'));continue;}const x=practice[k%practice.length];const mode=Math.floor(k/practice.length)%3;k++;queue.push({...x,purpose:['Transfer: ','Retrieve and refine: ','Independent practice: '][mode]+x.purpose,activity:mode===0?'Apply this skill to a new text, source or example from the unit. '+x.activity:mode===1?'Recall the steps without notes, correct a misconception, then complete a fresh example. '+x.activity:'Complete a fresh example without teacher modelling; compare with success criteria. '+x.activity,phase:'Review / consolidation'});}
+ for(const a of spread(final,reserve))queue.push({...item(a,'Complete this stage independently under the agreed assessment conditions.','Retain the student’s own work for judgement.'),phase:'Assessment'});
+ queues[subject]=queue.map(x=>({...x,integration:hist&&subjects.includes('English')&&subjects.includes('HASS')?'Use taught historical knowledge and source-supported details where relevant; retain separate HASS inquiry evidence.':''}));
+ }
+ // Enrich teaching experiences without changing lesson allocations or assessment conditions.
+ for(const subject of subjects){queues[subject]=queues[subject].map(x=>{
+ if(x.phase==='Assessment'||x.purpose.includes('Teacher planning'))return x;
+ const original=x.activity; const bank=subject==='English'?englishDetail:subject==='HASS'?hassDetail:[];
+ const detail=bank.find(([re])=>re.test(x.purpose));
+ if(!detail)return {...x,activity:original+'\nIndependent check: '+x.evidence};
+ const [,model,guided,independent,vocab,resources]=detail;
+ const review=x.phase==='Review / consolidation';
+ const early=subject==='English'&&years.every(y=>/Foundation|Prep|Year [12]$/i.test(y));
+ const differentiation=subject==='English'?englishExpectations(x.purpose,years):x.evidence;
+ return {...x,activity:original+'\n\n'+(review?'Retrieval and transfer: ':'Explicit teaching / modelling: ')+model+'\nGuided practice: '+guided+'\nIndependent application: '+(early?'Use oral rehearsal, drawing or short writing as appropriate. ':'')+independent+'\nYear-level guidance: '+differentiation+'\nVocabulary: '+vocab+'\nSuggested resources: '+resources};
+ });}
+ const result=weeks.map(w=>({...w,lessons:w.lessons.map(l=>({...l,...queues[l.subject].shift()}))}));const covered=new Set(result.flatMap(w=>w.lessons.flatMap(l=>l.standardCodes||[])));for(const r of rows)if(!covered.has(r.code))gaps.push(`${r.grade} ${r.subject}: ${r.text}`);return {weeks:result,gaps};
 }
