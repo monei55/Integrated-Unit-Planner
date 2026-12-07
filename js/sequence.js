@@ -2060,6 +2060,12 @@ function suggestedWeekPhase(
 // WEEKLY LEARNING SEQUENCE — RENDER
 // ============================================================
 
+function lessonOverview(lesson) {
+  const purpose = String(lesson?.purpose || "").trim();
+  const activity = String(lesson?.activity || "").split(/\n/)[0].replace(/^•\s*/, "").trim();
+  return [purpose, activity].filter(Boolean).join(" — ");
+}
+
 function renderSavedWeeklySequence() {
 
   const container =
@@ -2118,7 +2124,7 @@ function renderSavedWeeklySequence() {
       <section style="margin:12px 0;">
         <strong>${escapeHtml(subject)} — ${lessons.length} lesson${lessons.length === 1 ? "" : "s"}</strong>
         <ul style="margin:6px 0;padding-left:24px;">${lessons.map((lesson, index) => `
-          <li style="margin:5px 0;">${escapeHtml(lesson.purpose || lesson.activity?.replace(/^•\s*/, "").trim() || `Lesson ${index + 1}: add teaching focus`)}</li>
+          <li style="margin:5px 0;">${escapeHtml(lessonOverview(lesson) || `Lesson ${index + 1}: add teaching focus`)}</li>
         `).join("")}</ul>
       </section>`).join("");
     return `<section class="weekly-overview" style="margin-bottom:16px;">
@@ -2153,7 +2159,7 @@ function weeklySequenceHtml(week) {
     const first = lessons[0];
     const points = lessons.map((lesson, i) => {
       const raw = String(lesson.activity || lesson.purpose || "").trim();
-      const line = raw.replace(/\n/g, " ");
+      const line = raw.split(/\n/)[0];
       return `${i + 1}. ${line.replace(/^\s*[•-]\s*/, "").replace(/^\s*\d+[.)]\s*/, "")}`;
     }).join("\n");
     return `<section class="weekly-subject" data-subject="${escapeAttribute(subject)}"
@@ -2645,11 +2651,9 @@ function bindWeeklySequenceEvents() {
           return;
         }
         lessons.forEach((lesson, i) => {
-          const [focus, ...checks] = lines[i].split(/\s+•\s+/);
-          if (lesson.activity === "• " + lines[i]) return;
-          lesson.purpose = focus;
-          lesson.activity = "• " + lines[i];
-          lesson.evidence = checks.length ? "• " + checks.join("\n• ") : "• Check an independent response demonstrating: " + focus;
+          const old = String(lesson.activity || "").split("\n");
+          if (old[0].replace(/^•\s*/, "").trim() === lines[i]) return;
+          lesson.activity = [lines[i], ...old.slice(1)].join("\n");
           delete lesson._generated;
         });
         saveWeeks(weeks);
@@ -2683,13 +2687,13 @@ function syncWeekEditors(section, week) {
   const lists = overview?.querySelectorAll(":scope > section ul");
   Object.values(groupBy(week.lessons, l => l.subject || "Integrated")).forEach((lessons, i) => {
     lists?.[i]?.querySelectorAll("li").forEach((li, j) => {
-      li.textContent = (lessons[j]?.purpose || lessons[j]?.activity || "").replace(/^•\s*/, "");
+      li.textContent = lessonOverview(lessons[j]);
     });
   });
   section.querySelectorAll(".weekly-subject").forEach(group => {
     const lessons = week.lessons.filter(l => (l.subject || "Integrated") === group.dataset.subject);
     const values = {".subject-purpose": lessons[0]?.purpose, ".subject-evidence": lessons[0]?.evidence,
-      ".subject-points": lessons.map((l,i) => `${i+1}. ${(l.activity || l.purpose || "").replace(/^•\s*/, "").replace(/\n/g," ")}`).join("\n")};
+      ".subject-points": lessons.map((l,i) => `${i+1}. ${(l.activity || l.purpose || "").replace(/^•\s*/, "").split(/\n/)[0]}`).join("\n")};
     Object.entries(values).forEach(([selector,value]) => { const el = group.querySelector(selector); if(el && el !== document.activeElement) el.value = value || ""; });
   });
 }
@@ -2989,11 +2993,11 @@ function suggestWeeklySequence() {
   if (!getWeeks().length) buildWeeklySequence();
   const weeks = cloneWeeks();
   if (!weeks.length) return;
-  if (weeks.some(w=>w.lessons.some(l=>l.purpose||l.activity)) && !window.confirm("Regenerate using learning progressions (v6)? Existing lesson edits will be replaced.")) return;
+  if (weeks.some(w=>w.lessons.some(l=>l.purpose||l.activity)) && !window.confirm("Regenerate using learning progressions (v8)? Existing lesson edits will be replaced.")) return;
   const result = generateSequence({weeks, rows:getSelectedCurriculumRows(), plan:unitPlan});
   saveWeeks(result.weeks);
   const output=document.getElementById("sequenceSuggestions");
-  if(output) output.innerHTML='<strong>Learning progression engine v6</strong><p>'+ (result.gaps.length ? 'Review unmapped standards: '+escapeHtml(result.gaps.join('; ')) : 'All selected standard codes have a suggested lesson reference. Verify actual coverage and assessment alignment.')+'</p>';
+  if(output) output.innerHTML='<strong>Learning progression engine v8</strong><p>'+ (result.gaps.length ? 'Review unmapped standards: '+escapeHtml(result.gaps.join('; ')) : 'All selected standard codes have a suggested lesson reference. Verify actual coverage and assessment alignment.')+'</p>';
   renderSavedWeeklySequence();
 }
 
