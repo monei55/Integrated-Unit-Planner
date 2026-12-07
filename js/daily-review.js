@@ -167,6 +167,8 @@ function buildDailyReviewBank() {
   }
 
 
+  if (Object.values(DAILY_FIELDS).some(path => getNestedValue(unitPlan,path)) && !window.confirm("Refresh the generated review bank? Existing bank text will be replaced. Teacher notes and previous daily entries remain saved.")) return;
+
   const reviewBank =
     buildWholeUnitReviewBank(
       lessonSequence,
@@ -313,6 +315,9 @@ function getLessonSequence() {
             );
 
 
+          if (!purpose && !activity) return;
+          if (/assessment/i.test(lesson.phase || "") || /teacher planning required/i.test(purpose)) return;
+          const rawActivity = String(lesson.activity || "");
           const combinedText =
             [
               subject,
@@ -348,6 +353,7 @@ function getLessonSequence() {
               "",
 
             purpose,
+            rawActivity,
 
             activity,
 
@@ -467,18 +473,12 @@ function buildWholeUnitReviewBank(
 
     vocabulary:
       bulletText(
-        vocabularyItems.slice(
-          0,
-          24
-        )
+        vocabularyItems
       ),
 
     knowledge:
       bulletText(
-        knowledgeItems.slice(
-          0,
-          18
-        )
+        knowledgeItems
       ),
 
     fluency:
@@ -522,25 +522,12 @@ function buildWholeUnitReviewBank(
 // KNOWLEDGE FROM A PLANNED LESSON
 // ============================================================
 
-function buildLessonKnowledgeItem(
-  lesson
-) {
-
-  const purpose =
-    cleanLearningPurpose(
-      lesson.purpose
-    );
-
-
-  if (!purpose) {
-    return "";
-  }
-
-
-  return `${lesson.subject}: recall and explain ${reviewFocus(purpose)}.`;
-
+function buildLessonKnowledgeItem(lesson) {
+  return lessonFocus(lesson);
 }
-
+function lessonFocus(lesson) {
+  return cleanSentence(lesson.purpose || '').replace(/^(Transfer|Retrieve and refine|Independent practice):\s*/i, '').replace(/^(Students will|Students can|Students)\s+/i,'').replace(/^(Recall and explain|Recall|Review)\s+/i,'').trim();
+}
 
 function reviewFocus(value) {
   const text = String(value || "")
@@ -579,134 +566,26 @@ function cleanLearningPurpose(
 // VOCABULARY FROM A PLANNED LESSON
 // ============================================================
 
-function buildLessonVocabularyItems(
-  lesson
-) {
-
-  const terms =
-    extractLikelyTerms(
-      `${lesson.purpose} ${lesson.activity}`
-    );
-
-
-  return terms
-    .slice(
-      0,
-      3
-    )
-    .map(
-      (term) =>
-        `${lesson.subject}: define and use ${term}`
-    );
-
+function buildLessonVocabularyItems(lesson) {
+  const lines = String(lesson.rawActivity || lesson.activity || '').match(/(?:^|\n)\s*Vocabulary:\s*([^\n]+)/gi) || [];
+  if (lines.length) return lines.flatMap(line => line.replace(/^\s*Vocabulary:\s*/i,'').split(/[,;•]/)).map(x=>x.trim().replace(/[.]$/,'')).filter(Boolean);
+  const text = lessonFocus(lesson);
+  const terms = ['historical fiction','historical sources','primary sources','secondary sources','colonisation','British colony','Federation','migration','citizenship','democracy','narrative structure','setting','characterisation','viewpoint','dialogue','simile','metaphor','personification','alliteration','onomatopoeia','sensory details','vocabulary','climax','resolution','fractions','decimals','place value','multiplication','division','variables','friction','forces','habitat','ecosystem','algorithm','prototype','rhythm','pitch'];
+  return terms.filter(term=>new RegExp('\\b'+term+'s?\\b','i').test(text));
 }
 
-
-// ============================================================
-// FLUENCY / AUTOMATICITY FROM A PLANNED LESSON
-// ============================================================
-
-function buildLessonFluencyItems(
-  lesson
-) {
-
-  const text =
-    String(
-      lesson.text || ""
-    )
-      .toLowerCase();
-
-
+function buildLessonFluencyItems(lesson) {
+  const focus = lessonFocus(lesson);
+  if (!focus) return [];
   const items = [];
-
-
-  if (
-    /read|view|comprehend|fluency|phrasing/
-      .test(
-        text
-      )
-  ) {
-
-    items.push(
-      `Week ${lesson.week} — ${lesson.subject}: rapidly retrieve meaning from a short, familiar text or source already used in teaching.`
-    );
-
-  }
-
-
-  if (
-    /vocab|terminolog|language feature|subject-specific/
-      .test(
-        text
-      )
-  ) {
-
-    items.push(
-      `Week ${lesson.week} — ${lesson.subject}: accurately recognise, define and use previously taught terminology.`
-    );
-
-  }
-
-
-  if (
-    /identify|recognise|locate|select/
-      .test(
-        text
-      )
-  ) {
-
-    items.push(
-      `Week ${lesson.week} — ${lesson.subject}: quickly identify the relevant feature, information or relationship in a familiar example.`
-    );
-
-  }
-
-
-  if (
-    /organise|sequence|link|cohes/
-      .test(
-        text
-      )
-  ) {
-
-    items.push(
-      `Week ${lesson.week} — ${lesson.subject}: quickly organise, sequence or link familiar information.`
-    );
-
-  }
-
-
-  if (
-    /number|calculation|addition|subtraction|multiplication|division|fraction|decimal/
-      .test(
-        text
-      )
-  ) {
-
-    items.push(
-      `Week ${lesson.week} — ${lesson.subject}: rehearse previously taught facts, representations or calculation strategies to automaticity.`
-    );
-
-  }
-
-
-  if (!items.length) {
-
-    items.push(
-      `Week ${lesson.week} — ${lesson.subject}: rehearse one familiar fact, term, representation or process from this lesson until retrieval is quick and accurate.`
-    );
-
-  }
-
-
+  if (/\b(read|reading|fluency|phrasing|decode|decoding)\b/i.test(focus)) items.push('Accurate reading and phrasing of familiar texts.');
+  if (/vocab|terminolog|word choice/i.test(focus)) items.push('Rapid retrieval of taught word meanings.');
+  if (/spell|phonic|morphem/i.test(focus)) items.push('Accurate application of taught spelling and word patterns.');
+  if (/number|calculation|addition|subtraction|multiplication|division|fraction|decimal/i.test(focus)) items.push('Automatic recall and application of taught number facts and procedures.');
+  if (/timeline|chronolog|sequence.*event/i.test(focus)) items.push('Sequence previously taught events chronologically.');
+  if (/sentence|punctuation/i.test(focus)) items.push('Accurate use of taught sentence and punctuation conventions.');
   return items;
-
 }
-
-
-// ============================================================
-// APPLICATION FROM A PLANNED LESSON
-// ============================================================
 
 function buildLessonApplicationItem(
   lesson
@@ -839,7 +718,7 @@ function buildLessonMisconceptionItem(
 
   const text =
     String(
-      lesson.text || ""
+      lessonFocus(lesson)
     )
       .toLowerCase();
 
@@ -855,7 +734,7 @@ function buildLessonMisconceptionItem(
       )
   ) {
 
-    return `${subject}: students may list separate features without making a comparison. Show a weak response and ask them to repair it.`;
+    return `Students may list separate features without making a comparison. Show a weak response and ask them to repair it.`;
 
   }
 
@@ -867,7 +746,7 @@ function buildLessonMisconceptionItem(
       )
   ) {
 
-    return `${subject}: students may describe what happened without explaining how or why. Ask them to identify what is missing.`;
+    return `Students may describe what happened without explaining how or why. Ask them to identify what is missing.`;
 
   }
 
@@ -879,7 +758,7 @@ function buildLessonMisconceptionItem(
       )
   ) {
 
-    return `${subject}: students may give an answer without connecting it to evidence. Present an unsupported conclusion and ask them to correct it.`;
+    return `Students may give an answer without connecting it to evidence. Present an unsupported conclusion and ask them to correct it.`;
 
   }
 
@@ -891,7 +770,7 @@ function buildLessonMisconceptionItem(
       )
   ) {
 
-    return `${subject}: students may include relevant ideas but organise them poorly. Reorder or repair a short familiar example.`;
+    return `Students may include relevant ideas but organise them poorly. Reorder or repair a short familiar example.`;
 
   }
 
@@ -903,7 +782,7 @@ function buildLessonMisconceptionItem(
       )
   ) {
 
-    return `${subject}: students may use an everyday word where a precise disciplinary term is needed. Compare the options and justify the stronger choice.`;
+    return `Students may use an everyday word where a precise disciplinary term is needed. Compare the options and justify the stronger choice.`;
 
   }
 
@@ -915,12 +794,12 @@ function buildLessonMisconceptionItem(
       )
   ) {
 
-    return `${subject}: students may identify a feature without connecting it to purpose or audience. Ask them to explain the connection.`;
+    return `Students may identify a feature without connecting it to purpose or audience. Ask them to explain the connection.`;
 
   }
 
 
-  return `${subject}: include one previously observed error from this learning and ask students to identify, correct and explain it.`;
+  return "";
 
 }
 
@@ -1089,14 +968,8 @@ function buildDailyReviewWeek(weekNumber, lessonSequence, curriculumRows, previo
   const generated = {};
 
   if (weekNumber === 1 || !earlier.length) {
-    const prompts = [
-      ["Recall familiar places and journeys.", "Name words already known about places."],
-      ["Identify features in a familiar photograph.", "Explain one choice."],
-      ["Sort familiar examples and non-examples.", "Correct one misplaced example."],
-      ["Describe a familiar place orally.", "Use one accurate describing word."],
-      ["Recall two ideas practised this week.", "Correct one error together."]
-    ];
-    days.forEach((day, index) => generated[day] = bulletText(prompts[index]));
+    const prompts = prerequisiteReview(lessonSequence);
+    days.forEach((day,index)=>generated[day]=bulletText(prompts.length?[prompts[index%prompts.length]]:[]));
   } else {
     const recentFocuses = reviewLessonFocuses(recent);
     const spacedFocuses = reviewLessonFocuses(older);
@@ -1139,29 +1012,8 @@ function buildDailyReviewWeek(weekNumber, lessonSequence, curriculumRows, previo
 // Extract short, distinct learning focuses from lessons already taught.
 // Never use the current or future week's lessons for review.
 function reviewLessonFocuses(lessons) {
-  const seen = new Set();
-  return lessons.map(lesson => {
-    const activity = String(lesson.activity || "")
-      .split(/\n|•/).map(part => part.trim()).filter(Boolean)
-      .find(part => !/^(introduce and unpack|check:|students identify the knowledge)/i.test(part));
-    const source = activity || lesson.purpose || "";
-    let focus = String(source)
-      .replace(/^[-•\s]+/, "")
-      .replace(/^(English|HASS|Mathematics):\s*/i, "")
-      .replace(/^(students need to|students|they|model|teach|practise|review|identify and practise)\s+/i, "")
-      .replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
-    if (/achievement standard aspect|knowledge, features or relationships required/i.test(focus)) return "";
-    if (focus.length > 90) focus = focus.slice(0, 90).replace(/\s+\S*$/, "");
-    const key = focus.toLowerCase();
-    if (!focus || seen.has(key)) return "";
-    seen.add(key);
-    return focus.charAt(0).toLowerCase() + focus.slice(1);
-  }).filter(Boolean);
+  return extractReviewContent(lessons).map(x=>x.text);
 }
-
-// ============================================================
-// RECENT + SPACED REVIEW POOL
-// ============================================================
 
 function buildReviewPool(
   recentLessons,
@@ -1697,102 +1549,14 @@ function buildFridayReview(
 // MULTI-AGE YEAR-SPECIFIC PROMPTS
 // ============================================================
 
-function buildYearSpecificReviewItems(
-  weekNumber,
-  priorLessons,
-  curriculumRows
-) {
-
-  if (
-    weekNumber === 1 ||
-    !priorLessons.length
-  ) {
-
-    return {};
-
-  }
-
-
-  const years =
-    Array.isArray(
-      unitPlan.setup
-        ?.yearLevels
-    )
-      ? unitPlan.setup.yearLevels
-      : [];
-
-
-  const taughtSubjects =
-    unique(
-      priorLessons.map(
-        (lesson) =>
-          lesson.subject
-      )
-    );
-
-
+function buildYearSpecificReviewItems(weekNumber, priorLessons, curriculumRows) {
   const result = {};
-
-
-  years.forEach(
-    (yearLevel) => {
-
-      const acceptedGrades =
-        gradesForYear(
-          yearLevel
-        );
-
-
-      const relevantRows =
-        curriculumRows
-          .filter(
-            (row) =>
-              acceptedGrades.includes(
-                row.grade
-              ) &&
-              taughtSubjects.some(
-                (subject) =>
-                  subjectMatches(
-                    subject,
-                    row.subject
-                  )
-              )
-          )
-          .slice(
-            0,
-            4
-          );
-
-
-      if (!relevantRows.length) {
-        return;
-      }
-
-
-      const prompts =
-        relevantRows.map(
-          (row) =>
-            retrievalQuestionFromAspect(
-              row
-            )
-        );
-
-
-      result[
-        yearLevel
-      ] =
-        bulletText(
-          prompts
-        );
-
-    }
-  );
-
-
+  for (const year of unitPlan.setup?.yearLevels || []) {
+    const items = priorLessons.filter(l=>l.purpose.includes(year+':')).map(lessonFocus);
+    if(items.length) result[year]=bulletText(unique(items).slice(-4));
+  }
   return result;
-
 }
-
 
 function subjectMatches(
   lessonSubject,
@@ -1997,70 +1761,31 @@ function dailyWeekHtml(week) {
 
 // Build only from lessons in earlier weeks. Week 1 uses prerequisites.
 function conciseWeeklyReview(weekNumber, lessons) {
-  const previous = lessons.filter(lesson => lesson.week < weekNumber);
-  if (!previous.length) return bulletText([
-    "Name familiar places and features.",
-    "Sort features seen in photographs.",
-    "Describe a familiar place using known words.",
-    "Retell a familiar experience in order."
-  ]);
-
-  // Review taught CONTENT, not instructional phases or achievement-standard wording.
-  const lastWeek = lessons.filter(lesson => lesson.week === weekNumber - 1);
-  const spaced = lessons.filter(lesson => lesson.week < weekNumber - 1);
-  const recentItems = extractReviewContent(lastWeek);
-  const spacedItems = extractReviewContent(spaced);
-  const selected = [];
-  const seen = new Set();
-  function add(item) {
-    if (!item || seen.has(item.key) || selected.length >= 5) return;
-    seen.add(item.key);
-    selected.push(item.text);
-  }
-  // Draw from both subjects where available, then distribute distinct content.
-  for (const subject of ["HASS", "English"]) {
-    add(recentItems.find(item => item.subject.toLowerCase().includes(subject.toLowerCase())));
-  }
-  for (const item of recentItems) add(item);
-  if (spacedItems.length) {
-    const start = (weekNumber - 3) % spacedItems.length;
-    for (let i = 0; i < spacedItems.length; i++) {
-      const item = spacedItems[(start + i) % spacedItems.length];
-      if (!seen.has(item.key)) {
-        if (selected.length >= 5) selected.pop();
-        add(item);
-        break;
-      }
-    }
-  }
-  if (!selected.length) selected.push("Recall and explain one idea taught last week.");
+  const previous = lessons.filter(l => l.week < weekNumber);
+  if (!previous.length) return bulletText(prerequisiteReview(lessons));
+  const recent = extractReviewContent(previous.filter(l=>l.week===weekNumber-1));
+  const older = extractReviewContent(previous.filter(l=>l.week<weekNumber-1));
+  const selected = [], seen = new Set();
+  const add = item => { if(item && !seen.has(item.key) && selected.length<5){seen.add(item.key);selected.push(item.text);} };
+  const subjects = unique(recent.map(x=>x.subject));
+  for(const subject of subjects) add(recent.find(x=>x.subject===subject));
+  if(older.length) add(older[(weekNumber-3+older.length)%older.length]);
+  recent.forEach(add); older.forEach(add);
   return bulletText(selected);
+}
+function prerequisiteReview(lessons) {
+  const subjects = unique(lessons.map(l=>l.subject));
+  return subjects.slice(0,5).map(subject=>subject+': revisit familiar prerequisite knowledge and skills confirmed by the teacher.');
 }
 
 function extractReviewContent(lessons) {
-  const seen = new Set();
-  const items = [];
-  for (const lesson of lessons) {
-    const source = [lesson.purpose, lesson.activity].filter(Boolean).join(" ").toLowerCase();
-    const subject = String(lesson.subject || "Integrated");
-    const patterns = [
-      [/natural.{0,40}managed.{0,40}constructed|classify.{0,60}features/, "Sort natural, managed and constructed features.", "place-features"],
-      [/special.{0,60}places|care for.{0,40}places/, "Explain why a familiar place is special and how to care for it.", "place-significance"],
-      [/photographs|maps|illustrations|images/, "Locate a detail in a photograph, map or illustration.", "visual-evidence"],
-      [/temporal connectives|retell|sequence.{0,40}events/, "Retell events in order using first, next and finally.", "retelling"],
-      [/vocabulary|describ.{0,35}words|word choice/, "Recall and use descriptive vocabulary from the unit text.", "vocabulary"],
-      [/combine sentences|coherent response|construct.{0,40}sentences/, "Combine two ideas into a clear sentence.", "sentences"],
-      [/print.{0,30}images|words.{0,30}illustrations|text.{0,30}images/, "Explain how words and pictures communicate information.", "text-image"],
-      [/sources|evidence|locating.{0,30}information/, "Find one piece of evidence in a familiar source.", "sources"],
-      [/questions|questioning|recording information/, "Ask a question and record one observation.", "inquiry"],
-      [/compare|similarit|differen/, "Compare two familiar places or descriptions.", "comparison"]
-    ];
-    for (const [regex, text, key] of patterns) {
-      if (regex.test(source) && !seen.has(key)) {
-        seen.add(key);
-        items.push({ text, key, subject });
-      }
-    }
+  const seen = new Set(), items=[];
+  for(const lesson of lessons){
+    const focus=lessonFocus(lesson);
+    const key=focus.toLowerCase().replace(/[^a-z0-9 ]/g,'').trim();
+    if(!key || seen.has(key)) continue;
+    seen.add(key);
+    items.push({key,subject:lesson.subject,text:focus});
   }
   return items;
 }
@@ -2859,20 +2584,10 @@ function compact(
 // GENERAL HELPERS
 // ============================================================
 
-function unique(
-  values
-) {
-
-  return [
-    ...new Set(
-      values.filter(
-        Boolean
-      )
-    )
-  ];
-
+function unique(values) {
+  const seen = new Set();
+  return values.filter(value=>{if(!value)return false;const key=String(value).toLowerCase().trim().replace(/[.]+$/,'').replace(/\s+/g,' ');if(seen.has(key))return false;seen.add(key);return true;});
 }
-
 
 function bulletText(
   values
