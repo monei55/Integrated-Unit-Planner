@@ -45,3 +45,5 @@ export const history = [
 [/levels of government/i,'Explain government and democratic values','Sort local, state and federal responsibilities; match institutions to roles and discuss a democratic decision-making scenario.','Year 6: explain responsibilities and a democratic value using examples.'],
 [/migration.*since Federation/i,'Explain migration since Federation','Compare two migration accounts from different periods; chart reasons for migration and effects on people and society.','Year 6: explain causes and effects using source evidence.']
 ];
+export * from './progressions/english.js';
+export * from './progressions/hass.js';
