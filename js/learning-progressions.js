@@ -47,3 +47,9 @@ export const history = [
 ];
 export * from './progressions/english.js';
 export * from './progressions/hass.js';
+
+export * from './progressions/mathematics.js';
+export * from './progressions/science.js';
+export * from './progressions/hpe.js';
+export * from './progressions/technologies.js';
+export * from './progressions/arts.js';
