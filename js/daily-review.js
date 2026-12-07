@@ -1688,7 +1688,7 @@ function renderWeeklyDailyReview() {
   container.innerHTML = `
     <div style="margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <button type="button" id="refreshWeeklyReviewSummaries">Refresh weekly review summaries</button>
-      <span id="weeklyReviewStatus" role="status">Daily Review v11</span>
+      <span id="weeklyReviewStatus" role="status">Daily Review v12</span>
     </div>
     ${weeks.length ? weeks.map(dailyWeekHtml).join("") : '<div class="empty">Refresh weekly review summaries to build the plan from Step 5.</div>'}
   `;
@@ -1696,6 +1696,21 @@ function renderWeeklyDailyReview() {
   const suggestButton = document.getElementById("reviewSuggest");
   if (refreshButton && suggestButton) {
     refreshButton.className = suggestButton.className;
+    const style = window.getComputedStyle(suggestButton);
+    const properties = [
+      "appearance", "background-color", "background-image", "color",
+      "font-family", "font-size", "font-weight", "font-style", "line-height",
+      "letter-spacing", "text-align", "text-transform", "border-top",
+      "border-right", "border-bottom", "border-left", "border-radius",
+      "padding-top", "padding-right", "padding-bottom", "padding-left",
+      "box-shadow", "box-sizing", "min-height", "cursor", "transition"
+    ];
+    for (const property of properties) {
+      refreshButton.style.setProperty(property, style.getPropertyValue(property));
+    }
+    refreshButton.style.width = "auto";
+    refreshButton.style.maxWidth = "100%";
+    refreshButton.style.whiteSpace = "normal";
   }
   bindClick("refreshWeeklyReviewSummaries", refreshWeeklyReviewSummaries);
   bindWeeklyReviewEvents();
