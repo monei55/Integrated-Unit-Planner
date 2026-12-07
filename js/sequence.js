@@ -2118,7 +2118,7 @@ function renderSavedWeeklySequence() {
       <section style="margin:12px 0;">
         <strong>${escapeHtml(subject)} — ${lessons.length} lesson${lessons.length === 1 ? "" : "s"}</strong>
         <ul style="margin:6px 0;padding-left:24px;">${lessons.map((lesson, index) => `
-          <li style="margin:5px 0;">${escapeHtml(lesson.activity?.replace(/^•\s*/, "").trim() || lesson.purpose || `Lesson ${index + 1}: add teaching focus`)}</li>
+          <li style="margin:5px 0;">${escapeHtml(lesson.purpose || lesson.activity?.replace(/^•\s*/, "").trim() || `Lesson ${index + 1}: add teaching focus`)}</li>
         `).join("")}</ul>
       </section>`).join("");
     return `<section class="weekly-overview" style="margin-bottom:16px;">
@@ -2683,7 +2683,7 @@ function syncWeekEditors(section, week) {
   const lists = overview?.querySelectorAll(":scope > section ul");
   Object.values(groupBy(week.lessons, l => l.subject || "Integrated")).forEach((lessons, i) => {
     lists?.[i]?.querySelectorAll("li").forEach((li, j) => {
-      li.textContent = (lessons[j]?.activity || lessons[j]?.purpose || "").replace(/^•\s*/, "");
+      li.textContent = (lessons[j]?.purpose || lessons[j]?.activity || "").replace(/^•\s*/, "");
     });
   });
   section.querySelectorAll(".weekly-subject").forEach(group => {
@@ -2989,11 +2989,11 @@ function suggestWeeklySequence() {
   if (!getWeeks().length) buildWeeklySequence();
   const weeks = cloneWeeks();
   if (!weeks.length) return;
-  if (weeks.some(w=>w.lessons.some(l=>l.purpose||l.activity)) && !window.confirm("Regenerate using learning progressions (v5)? Existing lesson edits will be replaced.")) return;
+  if (weeks.some(w=>w.lessons.some(l=>l.purpose||l.activity)) && !window.confirm("Regenerate using learning progressions (v6)? Existing lesson edits will be replaced.")) return;
   const result = generateSequence({weeks, rows:getSelectedCurriculumRows(), plan:unitPlan});
   saveWeeks(result.weeks);
   const output=document.getElementById("sequenceSuggestions");
-  if(output) output.innerHTML='<strong>Learning progression engine v5</strong><p>'+ (result.gaps.length ? 'Review unmapped standards: '+escapeHtml(result.gaps.join('; ')) : 'All selected standard codes have a planned lesson reference. Review actual coverage and assessment alignment.')+'</p>';
+  if(output) output.innerHTML='<strong>Learning progression engine v6</strong><p>'+ (result.gaps.length ? 'Review unmapped standards: '+escapeHtml(result.gaps.join('; ')) : 'All selected standard codes have a suggested lesson reference. Verify actual coverage and assessment alignment.')+'</p>';
   renderSavedWeeklySequence();
 }
 
