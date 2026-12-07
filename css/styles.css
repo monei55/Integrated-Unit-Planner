@@ -971,7 +971,8 @@
    DAILY REVIEW ACTION BUTTON
    ========================================================== */
 
-#reviewSuggest {
+#reviewSuggest,
+#refreshWeeklyReviewSummaries {
   appearance: none;
   border: 1px solid #9dbbd8;
   background: #f7fbff;
@@ -987,16 +988,19 @@
     transform 0.15s ease;
 }
 
-#reviewSuggest:hover {
+#reviewSuggest:hover,
+#refreshWeeklyReviewSummaries:hover {
   background: #edf5fc;
   border-color: #6f9fc8;
 }
 
-#reviewSuggest:active {
+#reviewSuggest:active,
+#refreshWeeklyReviewSummaries:active {
   transform: translateY(1px);
 }
 
-#reviewSuggest:focus-visible {
+#reviewSuggest:focus-visible,
+#refreshWeeklyReviewSummaries:focus-visible {
   outline: 3px solid rgba(41, 105, 164, 0.22);
   outline-offset: 2px;
 }
