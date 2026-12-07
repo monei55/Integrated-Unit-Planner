@@ -2993,11 +2993,11 @@ function suggestWeeklySequence() {
   if (!getWeeks().length) buildWeeklySequence();
   const weeks = cloneWeeks();
   if (!weeks.length) return;
-  if (weeks.some(w=>w.lessons.some(l=>l.purpose||l.activity)) && !window.confirm("Regenerate using learning progressions (v8)? Existing lesson edits will be replaced.")) return;
+  if (weeks.some(w=>w.lessons.some(l=>l.purpose||l.activity)) && !window.confirm("Regenerate using learning progressions (v9)? Existing lesson edits will be replaced.")) return;
   const result = generateSequence({weeks, rows:getSelectedCurriculumRows(), plan:unitPlan});
   saveWeeks(result.weeks);
   const output=document.getElementById("sequenceSuggestions");
-  if(output) output.innerHTML='<strong>Learning progression engine v8</strong><p>'+ (result.gaps.length ? 'Review unmapped standards: '+escapeHtml(result.gaps.join('; ')) : 'All selected standard codes have a suggested lesson reference. Verify actual coverage and assessment alignment.')+'</p>';
+  if(output) output.innerHTML='<strong>Learning progression engine v9</strong><p>'+ (result.gaps.length ? 'Review unmapped standards: '+escapeHtml(result.gaps.join('; ')) : 'All selected standard codes have a suggested lesson reference. Verify actual coverage and assessment alignment.')+'</p>';
   renderSavedWeeklySequence();
 }
 
