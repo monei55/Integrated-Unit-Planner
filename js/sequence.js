@@ -1090,7 +1090,7 @@ function conciseTeachingTargets(rows) {
   add(/phonic|spelling|decod|morphem/, "Model decoding, spelling and word-building using unit vocabulary.");
   add(/vocab|language|terminolog/, "Explicitly teach and revisit key vocabulary in context.");
   add(/read|view|comprehen|text|source/, "Read or view sources; model locating and discussing evidence.");
-  add(/natural|managed|constructed|feature|place/, "Identify and classify features of places using photographs and maps.");
+  add(/natural|managed|constructed|features of places|geograph/, "Identify and classify features of places using photographs and maps.");
   add(/question|collect|sort|record|data|observ/, "Model questioning, observing, sorting and recording information.");
   add(/conclusion|propos|care for/, "Draw conclusions from observations and propose practical actions.");
   add(/sequence|recount|narrativ|past|event/, "Sequence key events and model an oral or written recount.");
@@ -1507,6 +1507,7 @@ function getConfiguredLessonAllocations() {
 
   const sources = [
 
+    setup.teachingAllocations && Object.fromEntries(Object.entries(setup.teachingAllocations).filter(([subject]) => (setup.learningAreas || []).includes(subject) || getSelectedCurriculumRows().some(row => row.subject === subject))),
     setup.lessonAllocations,
     setup.weeklyLessons,
     setup.learningAreaLessons,
@@ -1787,6 +1788,7 @@ function normaliseLessonCount(
       value.count ??
       value.lessons ??
       value.perWeek ??
+      value.lessonsPerWeek ??
       value.number ??
       0;
 
@@ -2150,7 +2152,7 @@ function weeklySequenceHtml(week) {
     const first = lessons[0];
     const points = lessons.map((lesson, i) => {
       const raw = String(lesson.activity || lesson.purpose || "").trim();
-      const line = raw.split(/\n/).find(x => x.trim()) || "";
+      const line = raw.replace(/\n/g, " ");
       return `${i + 1}. ${line.replace(/^\s*[•-]\s*/, "").replace(/^\s*\d+[.)]\s*/, "")}`;
     }).join("\n");
     return `<section class="weekly-subject" data-subject="${escapeAttribute(subject)}"
@@ -2624,6 +2626,7 @@ function bindWeeklySequenceEvents() {
       if (!lesson) return;
       lesson[field] = value;
       saveWeeks(weeks);
+      syncWeekEditors(section, week);
     };
     section.querySelectorAll(".weekly-subject").forEach(group => {
       const subject = group.dataset.subject;
@@ -2636,21 +2639,59 @@ function bindWeeklySequenceEvents() {
         if (!week) return;
         const lessons = week.lessons.filter(l => (l.subject || "Integrated") === subject);
         const lines = e.target.value.split(/\n/).map(v => v.replace(/^\s*(?:\d+[.)]|[•-])\s*/, "").trim());
-        lessons.forEach((lesson, i) => { if (i < lines.length) lesson.activity = "• " + lines[i]; });
+        if (lines.filter(Boolean).length !== lessons.length) {
+          window.alert(`Enter exactly ${lessons.length} non-empty teaching points, one per lesson.`);
+          return;
+        }
+        lessons.forEach((lesson, i) => {
+          const [focus, ...checks] = lines[i].split(/\s+•\s+/);
+          if (lesson.activity === "• " + lines[i]) return;
+          lesson.purpose = focus;
+          lesson.activity = "• " + lines[i];
+          lesson.evidence = checks.length ? "• " + checks.join("\n• ") : "• Check an independent response demonstrating: " + focus;
+          delete lesson._generated;
+        });
         saveWeeks(weeks);
+        syncWeekEditors(section, week);
       });
     });
     section.querySelector(".week-integration-summary")?.addEventListener("change", e => {
       const weeks = cloneWeeks();
       const week = weeks.find(w => w.id === weekId);
       if (!week || !week.lessons.length) return;
-      week.lessons[0].integration = e.target.value;
+      week.lessons.forEach(lesson => lesson.integration = e.target.value);
       saveWeeks(weeks);
+      syncWeekEditors(section, week);
     });
   });
 
 }
 
+
+function syncWeekEditors(section, week) {
+  const fields = {purpose: ".lesson-purpose", activity: ".lesson-activity", evidence: ".lesson-evidence", integration: ".lesson-integration"};
+  section.querySelectorAll(".lesson-card").forEach(card => {
+    const lesson = week.lessons.find(l => l.id === card.dataset.lesson);
+    if (!lesson) return;
+    Object.entries(fields).forEach(([field, selector]) => {
+      const input = card.querySelector(selector);
+      if (input && input !== document.activeElement) input.value = lesson[field] || "";
+    });
+  });
+  const overview = section.closest(".weekly-overview");
+  const lists = overview?.querySelectorAll(":scope > section ul");
+  Object.values(groupBy(week.lessons, l => l.subject || "Integrated")).forEach((lessons, i) => {
+    lists?.[i]?.querySelectorAll("li").forEach((li, j) => {
+      li.textContent = (lessons[j]?.activity || lessons[j]?.purpose || "").replace(/^•\s*/, "");
+    });
+  });
+  section.querySelectorAll(".weekly-subject").forEach(group => {
+    const lessons = week.lessons.filter(l => (l.subject || "Integrated") === group.dataset.subject);
+    const values = {".subject-purpose": lessons[0]?.purpose, ".subject-evidence": lessons[0]?.evidence,
+      ".subject-points": lessons.map((l,i) => `${i+1}. ${(l.activity || l.purpose || "").replace(/^•\s*/, "").replace(/\n/g," ")}`).join("\n")};
+    Object.entries(values).forEach(([selector,value]) => { const el = group.querySelector(selector); if(el && el !== document.activeElement) el.value = value || ""; });
+  });
+}
 
 function bindWeekField(
   weekElement,
@@ -2817,6 +2858,9 @@ function updateLessonRecord(
     lesson,
     changes
   );
+  const week = weeks.find(w => w.id === weekId);
+  const section = [...document.querySelectorAll(".week-shell")].find(el => el.dataset.week === weekId);
+  if (section && week) syncWeekEditors(section, week);
 
 
   saveWeeks(
@@ -3108,7 +3152,6 @@ function suggestWeeklySequence() {
             weekPhase,
 
           focus:
-            week.focus ||
             buildWeekFocusSuggestion(
               weekPhase,
               phasePriorities,
@@ -3163,6 +3206,55 @@ function suggestWeeklySequence() {
 
 // Content-first lesson suggestions: the lesson index selects a distinct
 // curriculum focus; instructional phase is metadata, not the activity text.
+function contextualFocusBank(subject, rows) {
+  const seq = unitPlan.sequence || {};
+  const assessments = getUnitYears().map(y => unitPlan.assessments?.byYear?.[y]).filter(Boolean);
+  const task = assessments.map(a => [a.purpose, a.context, a.taskEvidence].filter(Boolean).join(" ")).join(" ");
+  const priorities = (seq.teachingPriorities || []).filter(p => p.subject === subject).map(p => p.focus);
+  const subjectLines = value => {
+    let current = "";
+    return normaliseText(value).split(/\n/).flatMap(line => {
+      line = line.replace(/^\s*[•-]\s*/, "").trim();
+      const heading = line.match(/^([^:]+):\s*(.*)$/);
+      if (heading && ["HASS", "English", "Science", "Mathematics", "Assessment preparation", ...getConfiguredLessonAllocations().map(a => a.subject)].some(x => x.toLowerCase() === heading[1].toLowerCase())) {
+        current = heading[1]; line = heading[2];
+      }
+      return current.toLowerCase() === subject.toLowerCase() && line && !/^explicitly teach students to:?$/i.test(line) ? [line] : [];
+    });
+  };
+  const clean = x => String(x || "").replace(/^\s*[•-]\s*/, "").trim();
+  const content = unique([...priorities, ...subjectLines(seq.know), ...subjectLines(seq.understand), ...subjectLines(seq.do)].map(clean));
+  const standardItems = rows.map(r => ({text: clean(r.text), grade: r.grade})).filter(r => r.text);
+  const history = /colonis|coloniz|federation|migration|historical|british colon/i.test(standardItems.map(r=>r.text).join(" "));
+  const narrative = /narrative|short stor|historical fiction/i.test(task + " " + content.join(" "));
+  const bank = [];
+  const add = (focus, check) => bank.push([focus, check]);
+  if (/english/i.test(subject) && narrative) {
+    [
+      ["Read and deconstruct model narratives for purpose, audience and structure.", "Identify narrative stages and explain their effect."],
+      ["Develop precise vocabulary and descriptive settings using sensory details.", "Write a setting description with precise details."],
+      ["Explore literary devices in model texts, including simile, metaphor and personification.", "Explain and apply a literary device."],
+      ["Develop characterisation, viewpoint and dialogue.", "Write a scene revealing character through action or dialogue."],
+      ["Plan engaging openings, escalating complications and resolutions.", "Construct a coherent plot plan."],
+      ["Develop cohesion, paragraphing and varied sentence structures.", "Revise a paragraph for cohesion and clarity."],
+      ["Jointly construct and refine a narrative using the taught techniques.", "Check the practice narrative against success criteria."],
+      ["Independently plan and draft the required narrative.", "Collect an independent draft."],
+      ["Independently edit, proofread and publish the narrative.", "Collect the final narrative against the assessment criteria."]
+    ].forEach(x => add(...x));
+    if (/historical|history/i.test(task + content.join(" "))) bank.splice(4,0,["Integrate accurate historical details into imaginative storytelling.","Check that factual details and fictional elements are distinguishable."]);
+  }
+  if (history && /hass|history|humanities/i.test(subject)) {
+    const ordered = standardItems.slice().sort((a,b) => String(a.grade).localeCompare(String(b.grade),undefined,{numeric:true}));
+    add("Examine historical sources and sequence significant events.", "Construct a timeline supported by source evidence.");
+    ordered.forEach(r => add(`${r.grade ? r.grade + ": " : ""}${r.text}`, "Collect a source-based description or explanation addressing this curriculum requirement."));
+  }
+  const extra = content.filter(x => !history || !/features of places|natural, managed|care for places|photographs and maps/i.test(x));
+  const additions = extra.map(x => [x, "Collect a brief response demonstrating this specific learning."]);
+  if (bank.length) bank.splice(Math.max(1, bank.length - (narrative && /english/i.test(subject) ? 2 : 0)),0,...additions);
+  else bank.push(...additions, ...standardItems.map(r => [r.text, "Collect evidence addressing the selected curriculum requirement."]));
+  return bank.length ? bank : contentFocusBank(subject, rows);
+}
+
 function contentFocusBank(subject, rows) {
   const text = rows.map(row => String(row.text || "")).join(" ").toLowerCase();
   const english = /english/i.test(subject);
@@ -3212,14 +3304,14 @@ function suggestLessonContent(lesson, weekPhase, phasePriorities, subjectRows,
   lessonIndex = 0, subjectLessonCount = 1, weekNumber = 1, totalWeeks = 10) {
   const subject = lesson.subject || "Integrated";
   const rows = subjectRows[subject] || [];
-  const bank = contentFocusBank(subject, rows);
+  const bank = contextualFocusBank(subject, rows);
   const slot = (weekNumber - 1) * subjectLessonCount + lessonIndex;
   // Move through the content bank over the unit; avoid repeating one target
   // across five lessons merely to cycle through gradual-release phases.
-  const item = bank.length ? bank[slot % bank.length] : null;
+  const item = bank.length ? bank[Math.min(bank.length - 1, Math.floor(slot / Math.max(1, totalWeeks * subjectLessonCount) * bank.length))] : null;
   const focus = item ? item[0] : "Specify a content focus from the selected curriculum and assessment.";
   const task = item ? item[1] : "Add the precise knowledge, text or skill students will learn.";
-  const phase = lesson.phase || weekPhase || "Explicit teaching";
+  const phase = weekPhase || "Explicit teaching";
   const evidence = /identify|locate|distinguish|classify|sequence/i.test(focus)
     ? "• Check accuracy using a short identification, sorting or sequencing task."
     : /explain|compare|why/i.test(focus)
@@ -3229,8 +3321,8 @@ function suggestLessonContent(lesson, weekPhase, phasePriorities, subjectRows,
     phase,
     purpose: lesson.purpose || focus,
     activity: lesson.activity || "• " + focus + "\n• " + task,
-    evidence: lesson.evidence || evidence,
-    integration: lesson.integration || ""
+    evidence: lesson.evidence || "• " + task,
+    integration: lesson.integration || suggestedIntegrationConnection(subject, subjectRows)
   };
 }
 
