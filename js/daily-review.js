@@ -218,11 +218,8 @@ function buildDailyReviewBank() {
   );
 
 
-  const existingWeeks = unitPlan.daily?.weeklyPlan || [];
-  const replaceGenerated = !existingWeeks.length || window.confirm(
-    "Refresh the concise weekly review summaries? Existing weekly summaries will be replaced. Previous daily entries and teacher notes will remain saved. Choose Cancel to keep current summaries."
-  );
-  if (replaceGenerated) {
+  // Initialise summaries only when none exist; subsequent refreshes are independent.
+  if (!unitPlan.daily?.weeklyPlan?.length) {
     buildWeeklyDailyReviewPlan(lessonSequence, curriculumRows, true);
   }
 
@@ -994,6 +991,7 @@ function buildDailyReviewWeek(weekNumber, lessonSequence, curriculumRows, previo
   }
 
   return {
+    ...previous,
     id: previous?.id || crypto.randomUUID(),
     week: weekNumber,
     ...Object.fromEntries(days.map(day => [day,
@@ -1668,56 +1666,34 @@ function retrievalQuestionFromAspect(
 // RENDER WEEKLY DAILY REVIEW
 // ============================================================
 
+function refreshWeeklyReviewSummaries() {
+  const lessons = getLessonSequence().filter(l => l.purpose || l.activity);
+  if (!lessons.length) {
+    window.alert("Build the teaching sequence in Step 5 first.");
+    return;
+  }
+  if (unitPlan.daily?.weeklyPlan?.length && !window.confirm(
+    "Replace weekly review summaries from Step 5? Review bank, teacher notes and previous daily entries will remain unchanged."
+  )) return;
+  buildWeeklyDailyReviewPlan(lessons, getSelectedCurriculumRows(), true);
+  renderWeeklyDailyReview();
+  const status = document.getElementById("weeklyReviewStatus");
+  if (status) status.textContent = "Weekly review summaries refreshed from Step 5 (v11).";
+}
+
 function renderWeeklyDailyReview() {
-
-  const container =
-    document.getElementById(
-      "weeklyDailyReview"
-    );
-
-
-  if (!container) {
-    return;
-  }
-
-
-  const weeks =
-    Array.isArray(
-      unitPlan.daily
-        ?.weeklyPlan
-    )
-      ? unitPlan.daily.weeklyPlan
-      : [];
-
-
-  if (!weeks.length) {
-
-    container.innerHTML = `
-      <div class="empty">
-        Select <strong>Suggest review bank</strong>
-        to build the Monday–Friday Daily Review plan
-        from the Step 5 lesson sequence.
-      </div>
-    `;
-
-    return;
-
-  }
-
-
-  container.innerHTML =
-    weeks
-      .map(
-        (week) =>
-          dailyWeekHtml(
-            week
-          )
-      )
-      .join("");
-
-
+  const container = document.getElementById("weeklyDailyReview");
+  if (!container) return;
+  const weeks = Array.isArray(unitPlan.daily?.weeklyPlan) ? unitPlan.daily.weeklyPlan : [];
+  container.innerHTML = `
+    <div style="margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <button type="button" id="refreshWeeklyReviewSummaries">Refresh weekly review summaries</button>
+      <span id="weeklyReviewStatus" role="status">Daily Review v11</span>
+    </div>
+    ${weeks.length ? weeks.map(dailyWeekHtml).join("") : '<div class="empty">Refresh weekly review summaries to build the plan from Step 5.</div>'}
+  `;
+  bindClick("refreshWeeklyReviewSummaries", refreshWeeklyReviewSummaries);
   bindWeeklyReviewEvents();
-
 }
 
 
