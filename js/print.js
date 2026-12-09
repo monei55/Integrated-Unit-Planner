@@ -1781,14 +1781,14 @@ function buildWeeklyOverview() {
 
 function weekOverviewCell(week, index) {
   const lessons = Array.isArray(week.lessons) ? week.lessons : [];
-  const subjects = {};
-  lessons.forEach(lesson => {
+  const values = unique(lessons.map(lesson => {
     const subject = lesson.subject || lesson.learningArea || "Integrated";
-    const activity = lesson.activity || lesson.experience || lesson.purpose || lesson.focus || "";
-    if (activity && !subjects[subject]) subjects[subject] = activity;
-  });
-  const values = Object.entries(subjects).map(([subject, activity]) => `${subject}: ${shortenText(activity.replace(/^\s*[•\-]\s*/, ""), 95)}`);
-  return `<td>${week.focus ? `<div class="week-overview-focus">${escapeHtml(week.focus)}</div>` : ""}${values.length ? listHtml(values) : `<span class="template-muted">Week ${index + 1}</span>`}</td>`;
+    const focus = [lesson.purpose, lesson.focus, lesson.activity, lesson.experience]
+      .map(value => String(value || "").trim())
+      .find(Boolean) || "";
+    return focus ? `${subject}: ${focus.replace(/^\s*[•\-]\s*/, "")}` : "";
+  }).filter(Boolean));
+  return `<td style="height:auto;white-space:normal;overflow:visible;word-wrap:break-word;vertical-align:top">${week.focus ? `<div class="week-overview-focus">${escapeHtml(week.focus)}</div>` : ""}${values.length ? listHtml(values) : `<span class="template-muted">Week ${index + 1}</span>`}</td>`;
 }
 
 // ============================================================
